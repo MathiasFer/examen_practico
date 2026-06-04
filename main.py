@@ -3,14 +3,14 @@ import psycopg2
 
 app = FastAPI(title="Sistema de Trámites - Modo Espagueti")
 
-# Conexión hardcodeada directamente en el archivo principal
+# Conexión hardcodeada
 def obtener_conexion():
     try:
         return psycopg2.connect(
             host="localhost",
             database="sistema_tramites",
             user="postgres",
-            password="26092003Ma",
+            password="26092003Ma", #expongo mis credenciales :((
             port="5432"
         )
     except Exception as e:
@@ -23,7 +23,7 @@ def inicio():
 
 @app.post("/tramites/crear")
 def crear_tramite(estudiante_id: int, tipo: str, motivo: str):
-    # 1. Validación manual mezclada con la ruta
+    # Validación manual
     if not tipo or tipo.upper() not in ["JUSTIFICACION", "REINGRESO"]:
         raise HTTPException(status_code=400, detail="Tipo de trámite inválido. Solo 'JUSTIFICACION' o 'REINGRESO'.")
     
@@ -36,7 +36,7 @@ def crear_tramite(estudiante_id: int, tipo: str, motivo: str):
         
     try:
         cur = conn.cursor()
-        # 2. SQL Crudo directamente en la capa de presentación
+        # SQL DIRECTO
         query = """
             INSERT INTO tramites (estudiante_id, tipo, motivo, estado) 
             VALUES (%s, %s, %s, 'PENDIENTE') 
@@ -48,7 +48,7 @@ def crear_tramite(estudiante_id: int, tipo: str, motivo: str):
         cur.close()
         conn.close()
         
-        # 3. Mapeo manual de la tupla de respuesta
+        # Mapeo manual
         return {
             "id": nuevo_tramite[0],
             "estudiante_id": nuevo_tramite[1],
@@ -61,3 +61,54 @@ def crear_tramite(estudiante_id: int, tipo: str, motivo: str):
         if conn:
             conn.close()
         raise HTTPException(status_code=500, detail=f"Error al insertar en la base de datos: {str(e)}")
+    
+@app.put("/tramites/{tramite_id}/estado")
+def actualizar_estado_tramite(tramite_id: int, nuevo_estado: str):
+    # Validación manual del estado de entrada
+    nuevo_estado = nuevo_estado.upper()
+    if nuevo_estado not in ["APROBADO", "RECHAZADO"]:
+        raise HTTPException(status_code=400, detail="El estado solo puede ser 'APROBADO' o 'RECHAZADO'.")
+    
+    conn = obtener_conexion()
+    if not conn:
+        raise HTTPException(status_code=500, detail="No se pudo conectar a la base de datos")
+        
+    try:
+        cur = conn.cursor()
+        
+        # Lógica de negocio mezclada
+        cur.execute("SELECT estado FROM tramites WHERE id = %s;", (tramite_id,))
+        resultado = cur.fetchone()
+        
+        if not resultado:
+            raise HTTPException(status_code=404, detail="El trámite solicitado no existe.")
+            
+        estado_actual = resultado[0]
+        
+        # Regla de negocio inline
+        if estado_actual == "RECHAZADO" and nuevo_estado == "APROBADO":
+            raise HTTPException(status_code=400, detail="Regla de negocio rota: No se puede aprobar un trámite previamente rechazado.")
+            
+        # UPDATE SQL directo
+        query_update = "UPDATE tramites SET estado = %s WHERE id = %s RETURNING id, estado;"
+        cur.execute(query_update, (nuevo_estado, tramite_id))
+        tramite_actualizado = cur.fetchone()
+        conn.commit()
+        
+        cur.close()
+        conn.close()
+        
+        return {
+            "mensaje": "Estado del trámite actualizado con éxito",
+            "tramite_id": tramite_actualizado[0],
+            "nuevo_estado": tramite_actualizado[1]
+        }
+        
+    except HTTPException as http_ex:
+        if conn:
+            conn.close()
+        raise http_ex
+    except Exception as e:
+        if conn:
+            conn.close()
+        raise HTTPException(status_code=500, detail=f"Error en el servidor: {str(e)}")
