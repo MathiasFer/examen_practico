@@ -1,0 +1,8 @@
+CREATE TABLE tramites (
+    id SERIAL PRIMARY KEY,
+    estudiante_id INT NOT NULL,
+    tipo VARCHAR(50) NOT NULL,
+    motivo TEXT NOT NULL,
+    estado VARCHAR(20) DEFAULT 'PENDIENTE',
+    fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
